@@ -1,3 +1,4 @@
+import { sendUsage, usageChanged } from '../lib/usage';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { pinyin } from 'pinyin-pro';
 import { useLang } from '../lib/i18nContext';
@@ -292,6 +293,7 @@ export function BibleStudy() {
   const [selectedVersions, setSelectedVersions] = useState({ ko: 'default', en: 'default' });
   const [selectedBook, setSelectedBook] = useState(() => selectionForPassageId(loaded.data.passageId).book);
   const [selectedChapter, setSelectedChapter] = useState(() => selectionForPassageId(loaded.data.passageId).chapter);
+  const [openTestament, setOpenTestament] = useState<'old' | 'new' | null>(null);
   const [localBibleMessage, setLocalBibleMessage] = useState<string | null>(null);
   const webKoFile = useRef<HTMLInputElement>(null);
   const webEnFile = useRef<HTMLInputElement>(null);
@@ -313,6 +315,14 @@ export function BibleStudy() {
   const passages = useMemo(() => partition(activeChapter, data.mode), [activeChapter, data.mode]);
   const passageIndex = Math.max(0, passages.findIndex(p => p.id === data.passageId));
   const passage = passages[passageIndex];
+  const lastReportedPassage = useRef('');
+  const [usageTick, setUsageTick] = useState(0);
+  useEffect(() => { const update = () => setUsageTick(value => value + 1); window.addEventListener(usageChanged, update); return () => window.removeEventListener(usageChanged, update); }, []);
+  useEffect(() => {
+    if (!passage || passage.id !== data.passageId || activeChapter.book !== selectedBook || activeChapter.chapter !== selectedChapter) return;
+    const range = `${selectedBook}:${selectedChapter}:${passage.start}-${passage.end}`;
+    if (lastReportedPassage.current !== range && sendUsage({ kind: 'passage', range })) lastReportedPassage.current = range;
+  }, [passage, activeChapter, selectedBook, selectedChapter, data.passageId, usageTick]);
   const selectedKo = localBibles.ko.find(item => item.translation === selectedVersions.ko);
   const selectedEn = localBibles.en.find(item => item.translation === selectedVersions.en);
   const usesMarkLocalVersions = selectedBook === 'MRK' && selectedChapter === 1;
@@ -461,12 +471,31 @@ export function BibleStudy() {
     <div className="bible-layout">
       <aside className="bible-sidebar">
         <h2>{t.bibleLibrary}</h2>
-        <label className="bible-division">{t.bibleBookSelect}<select value={selectedBook} onChange={e => selectChapter(e.target.value, 1)}>
-          {bibleBooks.map(book => <option key={book.id} value={book.id}>{t.bibleBookName(book.id, book.name)}</option>)}
-        </select></label>
-        <label className="bible-division">{t.bibleChapterSelect}<select value={selectedChapter} onChange={e => selectChapter(selectedBook, Number(e.target.value))}>
-          {(bibleBooks.find(book => book.id === selectedBook)?.chapters ?? []).map(item => <option key={item.chapter} value={item.chapter}>{t.bibleChapter(item.chapter)}</option>)}
-        </select></label>
+        <div className="bible-book-picker">
+          <span className="bible-book-caption">{t.bibleBookSelect}</span>
+          <strong className="bible-book-current">{activeBookName}</strong>
+          {([{ id: 'old', label: t.bibleOldTestament, books: bibleBooks.slice(0, bibleBooks.findIndex(book => book.id === 'MAT')) },
+            { id: 'new', label: t.bibleNewTestament, books: bibleBooks.slice(bibleBooks.findIndex(book => book.id === 'MAT')) }] as const).map(group =>
+            <div key={group.id} className="bible-testament">
+              <button type="button" className="bible-testament-toggle" aria-expanded={openTestament === group.id}
+                aria-controls={`bible-books-${group.id}`} onClick={() => setOpenTestament(current => current === group.id ? null : group.id)}>
+                {group.label}<span aria-hidden="true">{openTestament === group.id ? '−' : '+'}</span>
+              </button>
+              {openTestament === group.id && <div id={`bible-books-${group.id}`} className="bible-book-list">
+                {group.books.map(book => <button type="button" key={book.id} className={book.id === selectedBook ? 'is-selected' : ''}
+                  aria-current={book.id === selectedBook ? 'true' : undefined} onClick={() => { selectChapter(book.id, 1); setOpenTestament(null); }}>
+                  {t.bibleBookName(book.id, book.name)}
+                </button>)}
+              </div>}
+            </div>)}
+        </div>
+        <div className="bible-chapter-row">
+          <label className="bible-division">{t.bibleChapterSelect}<select value={selectedChapter} onChange={e => selectChapter(selectedBook, Number(e.target.value))}>
+            {(bibleBooks.find(book => book.id === selectedBook)?.chapters ?? []).map(item => <option key={item.chapter} value={item.chapter}>{t.bibleChapter(item.chapter)}</option>)}
+          </select></label>
+          <button type="button" onClick={() => selectChapter(selectedBook, selectedChapter - 1)} disabled={selectedChapter <= 1}>{t.biblePrevious}</button>
+          <button type="button" onClick={() => selectChapter(selectedBook, selectedChapter + 1)} disabled={selectedChapter >= (activeBook?.chapters.at(-1)?.chapter ?? selectedChapter)}>{t.bibleNext}</button>
+        </div>
         <label className="bible-division">{t.bibleDivision}<select value={data.mode} onChange={e => divide(e.target.value as Division)}>
           <option value="story">{t.bibleStory}</option><option value="five">{t.bibleFive}</option>
         </select></label>

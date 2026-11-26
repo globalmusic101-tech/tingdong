@@ -71,3 +71,8 @@
   border-color: var(--accent);
   color: #fff;
 }
+
+.usage-settings { padding: 6px 16px; color: var(--text-secondary); font-size: 13px; }
+.usage-settings summary { cursor: pointer; }
+.usage-settings p { max-width: 850px; margin: 8px 0; }
+.usage-settings label { display: block; margin: 6px 0; }

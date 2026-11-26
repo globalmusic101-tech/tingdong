@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { sendUsage, setUsageNoticeVisible, usageChanged } from './lib/usage';
 import App from './App';
 import { PrompterApp } from './prompter/PrompterApp';
 import { BibleStudy } from './bible/BibleStudy';
@@ -33,6 +34,9 @@ function LangToggle() {
 
 function Shell() {
   const { t } = useLang();
+  const lastFeature = useRef('');
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const [noticeReady, setNoticeReady] = useState(false);
   const [mode, setMode] = useState<Mode>(
     () => {
       try {
@@ -41,6 +45,20 @@ function Shell() {
       } catch { return 'bible'; }
     },
   );
+
+  useEffect(() => {
+    const update = () => setNoticeReady(true);
+    window.addEventListener(usageChanged, update);
+    const notice = noticeRef.current;
+    if (!notice || typeof IntersectionObserver === 'undefined') return () => window.removeEventListener(usageChanged, update);
+    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= 1)) { setUsageNoticeVisible(); setNoticeReady(true); observer.disconnect(); } }, { threshold: 1 });
+    observer.observe(notice);
+    return () => { observer.disconnect(); window.removeEventListener(usageChanged, update); };
+  }, []);
+  useEffect(() => {
+    if (!noticeReady) return;
+    if (lastFeature.current !== mode && sendUsage({ kind: 'feature', mode })) lastFeature.current = mode;
+  }, [mode, noticeReady]);
 
   const pick = (next: Mode) => {
     setMode(next);
@@ -61,6 +79,7 @@ function Shell() {
         </button>
         <LangToggle />
       </nav>
+      <div className="usage-settings" role="note"><p ref={noticeRef}>{t.usageNotice}</p><details><summary>{t.usageSettings}</summary><p>{t.usagePassageNotice}</p></details></div>
       <div className="shell-body">
         {mode === 'bible' ? <BibleStudy /> : mode === 'translate' ? <App /> : <PrompterApp />}
       </div>

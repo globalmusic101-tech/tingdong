@@ -1,3 +1,4 @@
+import { setUsageOffline } from '../../lib/usage';
 import type { ReadMode } from './extractChinese';
 import type { Gender, SpeechLanguage, Tone } from './tts/voiceMap';
 
@@ -111,8 +112,10 @@ export function loadSettings(): PrompterSettings {
 }
 
 export function saveSettings(settings: PrompterSettings): void {
+  if (settings.engine === 'local') setUsageOffline(true);
   try {
     localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    if (settings.engine === 'edge') setUsageOffline(false);
   } catch {
     // 저장 실패는 연습을 막을 이유가 아니다
   }

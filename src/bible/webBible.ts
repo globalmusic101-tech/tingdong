@@ -38,7 +38,11 @@ export async function importWebBible(file: File, language: BibleLanguage): Promi
   try {
     data = await new Promise((resolve, reject) => {
       const timer = window.setTimeout(() => reject(new Error('timeout')), 20000);
-      worker.onmessage = e => { clearTimeout(timer); e.data?.ok ? resolve(e.data.data) : reject(new Error('invalid')); };
+      worker.onmessage = e => {
+        clearTimeout(timer);
+        if (e.data?.ok) resolve(e.data.data);
+        else reject(new Error('invalid'));
+      };
       worker.onerror = () => { clearTimeout(timer); reject(new Error('invalid')); };
       worker.postMessage({ bytes, language, name: file.name.replace(/\.[^.]+$/, ''), id: `local-${crypto.randomUUID()}` }, [bytes]);
     });

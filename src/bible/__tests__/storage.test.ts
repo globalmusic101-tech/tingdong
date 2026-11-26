@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_STUDY, loadStudy, saveStudy, validateStudy, STUDY_KEY } from '../storage';
-import { storyPassages, fivePassages, passagesForAllBooks } from '../model';
+import { chapterFor, partition, selectionForPassageId, sentencesFor, storyPassages, fivePassages, passagesForAllBooks } from '../model';
 afterEach(() => vi.unstubAllGlobals());
 describe('Bible progress storage', () => {
   it('uses the requested playback defaults on first entry', () => {
@@ -43,6 +43,29 @@ describe('Bible progress storage', () => {
   it('accepts the high-speed reading settings through 3x', () => {
     const data = validateStudy({ ...DEFAULT_STUDY, settings: { ...DEFAULT_STUDY.settings, rate: 3 } });
     expect(data.settings.rate).toBe(3);
+  });
+  it.each([['GEN', 3, 'story'], ['PSA', 23, 'five'], ['JHN', 3, 'story'], ['REV', 22, 'five']] as const)(
+    'restores the last passage for %s chapter %i in %s mode', (book, chapter, mode) => {
+      const memory = new Map<string, string>();
+      vi.stubGlobal('localStorage', { getItem: (key: string) => memory.get(key), setItem: (key: string, value: string) => memory.set(key, value) });
+      const passages = partition(chapterFor(book, chapter), mode);
+      const passage = passages[passages.length - 1];
+      const sentence = sentencesFor(passage)[0];
+      const data = { ...DEFAULT_STUDY, mode, passageId: passage.id, sentenceId: sentence.id, completed: [passage.id] };
+      expect(saveStudy(data)).toBe(true);
+      const loaded = loadStudy().data;
+      expect(loaded.passageId).toBe(passage.id);
+      expect(loaded.sentenceId).toBe(sentence.id);
+      expect(selectionForPassageId(loaded.passageId)).toEqual({ book, chapter });
+      expect(loaded.completed).toEqual([passage.id]);
+    },
+  );
+  it('safely resets an invalid passage while preserving settings and progress', () => {
+    const saved = { ...DEFAULT_STUDY, passageId: 'cmn-cu89s:GEN:3:999-1000', completed: [storyPassages[0].id], settings: { ...DEFAULT_STUDY.settings, rate: 1.5 } };
+    const loaded = validateStudy(saved);
+    expect(loaded.passageId).toBe(DEFAULT_STUDY.passageId);
+    expect(loaded.completed).toEqual(saved.completed);
+    expect(loaded.settings.rate).toBe(1.5);
   });
   it('preserves completion from a book outside Mark 1', () => {
     const external = passagesForAllBooks('story').find(item => item.id.includes(':JHN:'))!;

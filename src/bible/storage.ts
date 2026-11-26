@@ -1,4 +1,4 @@
-import { passagesFor, passagesForAllBooks, sentencesFor, storyPassages, type BibleLanguage, type Division } from './model';
+import { chapterFor, partition, selectionForPassageId, passagesFor, passagesForAllBooks, sentencesFor, storyPassages, type BibleLanguage, type Division } from './model';
 import { validWordIds } from './lessons';
 import type { Gender, Tone } from '../prompter/lib/tts/voiceMap';
 
@@ -20,7 +20,9 @@ export function validateStudy(value: unknown): StudyData {
   const v = record(value);
   if (v.version !== 1) return structuredClone(DEFAULT_STUDY);
   const mode = v.mode === 'five' ? 'five' : 'story';
-  const passage = passagesFor(mode).find(p => p.id === v.passageId) ?? passagesFor(mode)[0];
+  const savedId = typeof v.passageId === 'string' ? v.passageId : '';
+  const savedSelection = selectionForPassageId(savedId);
+  const passage = partition(chapterFor(savedSelection.book, savedSelection.chapter), mode).find(p => p.id === savedId) ?? passagesFor(mode)[0];
   const lines = sentencesFor(passage);
   const s = record(v.settings);
   const primaryLanguage: BibleLanguage = s.primaryLanguage === 'ko' || s.primaryLanguage === 'en' ? s.primaryLanguage : 'zh';
