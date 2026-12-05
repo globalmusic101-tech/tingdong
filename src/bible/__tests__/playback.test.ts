@@ -9,6 +9,22 @@ function setup(repeats = 0, gap = 1000) {
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 describe('Study audio scheduling', () => {
+  it('keeps a restored position inside the current language sentence list', () => {
+    const notify = vi.fn();
+    const audio = { play: vi.fn(), stop: vi.fn() };
+    const p = new StudyPlayback([lines[0]], audio, notify, 1, 0, 4);
+    p.stop();
+    expect(notify.mock.lastCall?.[0].index).toBe(0);
+    p.sequence();
+    expect(audio.play).toHaveBeenCalledWith(lines[0].text);
+  });
+  it('does not attempt playback when the selected language has no sentences', () => {
+    const audio = { play: vi.fn(), stop: vi.fn() };
+    const p = new StudyPlayback([], audio, vi.fn());
+    p.sequence();
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(p.state.mode).toBeNull();
+  });
   it.each([1,3,5])('reads each sentence exactly %i times before moving on', n => {
     const { p, audio } = setup(n);
     p.select(0);
