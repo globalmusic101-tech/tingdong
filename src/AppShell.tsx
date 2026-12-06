@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { sendUsage, setUsageNoticeVisible, usageChanged } from './lib/usage';
 import App from './App';
+import { ScriptPrompter } from './scriptPrompter/ScriptPrompter';
 import { PrompterApp } from './prompter/PrompterApp';
 import { BibleStudy } from './bible/BibleStudy';
 import { LangProvider, useLang } from './lib/i18nContext';
 import type { UiLang } from './lib/i18n';
 import './appShell.css';
 
-type Mode = 'translate' | 'prompter' | 'bible';
+type Mode = 'translate' | 'prompter' | 'bible' | 'script';
 
 /**
  * 언어 선택은 탭 줄 오른쪽 끝에 둔다 (02-screens).
@@ -41,7 +42,7 @@ function Shell() {
     () => {
       try {
         const saved = localStorage.getItem('app.mode');
-        return saved === 'translate' || saved === 'prompter' ? saved : 'bible';
+        return saved === 'translate' || saved === 'prompter' || saved === 'script' ? saved : 'bible';
       } catch { return 'bible'; }
     },
   );
@@ -57,6 +58,7 @@ function Shell() {
   }, []);
   useEffect(() => {
     if (!noticeReady) return;
+    if (mode === 'script') { lastFeature.current = ''; return; }
     if (lastFeature.current !== mode && sendUsage({ kind: 'feature', mode })) lastFeature.current = mode;
   }, [mode, noticeReady]);
 
@@ -77,11 +79,12 @@ function Shell() {
         <button className={mode === 'prompter' ? 'is-on' : ''} onClick={() => pick('prompter')}>
           {t.navPractice}
         </button>
+        <button className={mode === 'script' ? 'is-on' : ''} onClick={() => pick('script')}>{t.navScript}</button>
         <LangToggle />
       </nav>
       <div className="usage-settings" role="note"><p ref={noticeRef}>{t.usageNotice}</p><details><summary>{t.usageSettings}</summary><p>{t.usagePassageNotice}</p></details></div>
       <div className="shell-body">
-        {mode === 'bible' ? <BibleStudy /> : mode === 'translate' ? <App /> : <PrompterApp />}
+        {mode === 'bible' ? <BibleStudy /> : mode === 'translate' ? <App /> : mode === 'prompter' ? <PrompterApp /> : <ScriptPrompter />}
       </div>
     </div>
   );

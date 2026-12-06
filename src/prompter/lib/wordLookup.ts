@@ -83,12 +83,14 @@ export function peekSentence(text: string, lang: UiLang): string | undefined {
  * 문장 뜻은 무료 엔진만 쓴다 — 낭독을 따라 문장마다 새로 뜨는 자리라,
  * 왕복이 몇 초씩 걸리면 자동 진행을 따라가지 못한다. 단어 사전만 고른 엔진을 쓴다.
  */
-export async function lookupSentenceCached(text: string, lang: UiLang): Promise<string> {
+export async function lookupSentenceCached(text: string, lang: UiLang, signal?: AbortSignal): Promise<string> {
+  signal?.throwIfAborted();
   const id = key(text, lang);
   const hit = sentenceCache.get(id);
   if (hit) return hit;
 
-  const meaning = await translateFree(text, targetLangFor(lang));
+  const meaning = await translateFree(text, targetLangFor(lang), signal);
+  signal?.throwIfAborted();
   sentenceCache.set(id, meaning);
   return meaning;
 }
