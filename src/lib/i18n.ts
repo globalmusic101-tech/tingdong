@@ -300,9 +300,10 @@ const en = {
 
   sourcePaneTitle: 'Chinese (Simplified) — detected',
   targetPaneTitle: 'English',
-  // 반대 방향 — 영어를 넣으면 왼쪽이 '번역된 중국어', 오른쪽이 '감지된 영어'가 된다
+  // 반대 방향 — 중국어가 아닌 글을 넣으면 왼쪽이 '번역된 중국어', 오른쪽이 사용자가 친 원문이 된다.
+  // 원문은 영어일 수도 한국어일 수도 있으므로 언어 이름을 붙이지 않는다.
   sourcePaneTitleTranslated: 'Chinese (Simplified) — translated',
-  targetPaneTitleDetected: 'English — detected',
+  targetPaneTitleDetected: 'Original text',
   clearHint: 'Clear the text',
   inputPlaceholder: 'Enter text',
   // 어느 쪽에 치는지가 곧 번역 방향이라, 빈 화면에서도 그걸 읽을 수 있어야 한다
@@ -522,6 +523,7 @@ const en = {
   popupCallingEngine: 'Calling the translation engine…',
   popupNoTranslation: 'No translation',
   popupPosTag: 'part of speech',
+  popupUsageTitle: '💡 Usage / Example',
   popupDismissHint: 'Press Esc or click outside to close.',
   popupEngineFallback: (engine: string) => `⚠️ ${engine} failed → Google free`,
   popupFailedBadge: '❌ Translation failed',
@@ -787,9 +789,9 @@ const ko: Strings = {
 
   sourcePaneTitle: '중국어(간체) - 감지됨',
   targetPaneTitle: '한국어',
-  // 반대 방향 — 한국어를 넣으면 왼쪽이 '번역된 중국어', 오른쪽이 '감지된 한국어'가 된다
+  // 반대 방향 — 중국어가 아닌 글을 넣으면 왼쪽이 '번역된 중국어', 오른쪽이 입력한 원문이 된다
   sourcePaneTitleTranslated: '중국어(간체) - 번역됨',
-  targetPaneTitleDetected: '한국어 - 감지됨',
+  targetPaneTitleDetected: '원문',
   clearHint: '텍스트 지우기',
   inputPlaceholder: '텍스트 입력',
   // 어느 쪽에 치는지가 곧 번역 방향이라, 빈 화면에서도 그걸 읽을 수 있어야 한다
@@ -994,6 +996,7 @@ const ko: Strings = {
   popupCallingEngine: '번역 엔진 호출 중...',
   popupNoTranslation: '번역 정보 없음',
   popupPosTag: '품사',
+  popupUsageTitle: '💡 활용 / 예문',
   popupDismissHint: 'Esc를 누르거나 외부를 클릭하면 닫힙니다.',
   popupEngineFallback: (engine: string) => `⚠️ ${engine} 실패 → Google 무료`,
   popupFailedBadge: '❌ 번역 실패',

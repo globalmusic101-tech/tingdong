@@ -86,6 +86,13 @@ window.electronAPI?.onTranslateText(async (data) => {
 
   currentText = text;
   currentTranslation = '';
+
+  // 번역기 탭이 넘겨준 설정을 우선 쓴다. 창이 따로라 localStorage는 비어 있을 수 있다.
+  const cfg: EngineConfig = data.engine ?? loadEngineConfig();
+  // 본창이 언어를 함께 보냈으면 그쪽이 옳다 — 경고를 쓰기 전에 문구 언어부터 맞춘다.
+  // 순서가 뒤바뀌면 실행 중 언어를 바꿨을 때 경고만 옛 언어로 남는다.
+  t = stringsFor(cfg.lang);
+  applyStaticLabels();
   chineseText.textContent = text;
   pinyinText.textContent = data.pinyin;
 
@@ -106,11 +113,6 @@ window.electronAPI?.onTranslateText(async (data) => {
   window.electronAPI?.resize(90);
   fullContent.style.display = 'block';
 
-  // 번역기 탭이 넘겨준 설정을 우선 쓴다. 창이 따로라 localStorage는 비어 있을 수 있다.
-  const cfg: EngineConfig = data.engine ?? loadEngineConfig();
-  // 본창이 언어를 함께 보냈으면 그쪽이 옳다 — 팝업의 문구도 그 언어로 맞춘다
-  t = stringsFor(cfg.lang);
-  applyStaticLabels();
   await runLookup(text, cfg);
 });
 
@@ -122,6 +124,7 @@ function applyStaticLabels() {
   closeBtn.title = t.popupClose;
   if (grantBtn) grantBtn.textContent = t.popupGrantBtn;
   $('dismiss-hint').textContent = t.popupDismissHint;
+  $('usage-title').textContent = t.popupUsageTitle;
 }
 
 applyStaticLabels();

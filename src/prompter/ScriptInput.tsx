@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { readFormattedDocx } from './lib/readDocx';
 import { clipboardFormatting, type FormatSpan } from './lib/scriptFormatting';
 import { useLang } from '../lib/i18nContext';
+import type { Strings } from '../lib/i18n';
 import type { ReadMode } from './lib/extractChinese';
 
 const TEXT_EXTENSIONS = ['.txt', '.md', '.markdown', '.text'];
@@ -21,6 +22,25 @@ function looksLikeBinary(text: string): boolean {
   if (sample.includes('\u0000')) return true;
   const broken = (sample.match(/\uFFFD/g) ?? []).length;
   return broken > sample.length * 0.02;
+}
+
+/**
+ * 파일 오류는 문구가 아니라 종류로 들고 있는다. 문구로 저장하면 오류가 떠 있는 채로
+ * 화면 언어를 바꿨을 때 오류만 옛 언어로 남는다 (F11-4).
+ */
+type FileError =
+  | { kind: 'docx' }
+  | { kind: 'fileKind'; ext: string | null }
+  | { kind: 'read' }
+  | { kind: 'notText' };
+
+function fileErrorText(error: FileError, t: Strings): string {
+  switch (error.kind) {
+    case 'docx': return t.errDocx;
+    case 'fileKind': return t.errFileKind(error.ext ?? t.errUnknownKind);
+    case 'read': return t.errFileRead;
+    case 'notText': return t.errNotText;
+  }
 }
 
 type Props = {
@@ -44,7 +64,7 @@ export function ScriptInput({
 }: Props) {
   const { t } = useLang();
   const [dragging, setDragging] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<FileError | null>(null);
   const [formatWarning, setFormatWarning] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
@@ -79,23 +99,23 @@ export function ScriptInput({
         onFormattedChange(result.text, result.spans);
         setFormatWarning(result.unsupported);
       } catch {
-        setError(t.errDocx);
+        setError({ kind: 'docx' });
       }
       return;
     }
 
     if (!looksLikeText(file)) {
-      const kind = file.name.split('.').pop()?.toUpperCase() ?? t.errUnknownKind;
-      setError(t.errFileKind(kind));
+      const dot = file.name.lastIndexOf('.');
+      setError({ kind: 'fileKind', ext: dot > 0 ? file.name.slice(dot + 1).toUpperCase() : null });
       return;
     }
 
     const reader = new FileReader();
-    reader.onerror = () => setError(t.errFileRead);
+    reader.onerror = () => setError({ kind: 'read' });
     reader.onload = () => {
       const content = String(reader.result ?? '');
       if (looksLikeBinary(content)) {
-        setError(t.errNotText);
+        setError({ kind: 'notText' });
         return;
       }
       onFormattedChange(content, []);
@@ -146,7 +166,7 @@ export function ScriptInput({
         }}
       />
 
-      {error && <div className="pr-input-error">{error}</div>}
+      {error && <div className="pr-input-error">{fileErrorText(error, t)}</div>}
       {formatWarning && <div role="status" className="pr-input-error">{t.scriptFormattingPartial}</div>}
 
       <div className="pr-input-foot">
