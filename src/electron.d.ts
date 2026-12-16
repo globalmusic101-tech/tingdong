@@ -2,6 +2,10 @@ import type { EngineConfig, LookupResult } from './lib/translate';
 
 /** preload.cjs가 창에 붙여주는 다리 — 브라우저에서 열면 없을 수 있으므로 전부 선택적이다 */
 export type ElectronAPI = {
+  mp3Available?: () => Promise<boolean>;
+  saveMp3?: (chunks: Uint8Array[], gapMs: number) => Promise<{ ok: boolean; code?: string }>;
+  cancelMp3?: () => void;
+  setDisplayLock?: (token: string, enabled: boolean) => Promise<boolean>;
   onTranslateText: (cb: (data: {
     text: string;
     pinyin: string;

@@ -39,6 +39,14 @@ describe('splitSentences', () => {
     expect(texts('2001年，我来到北京。')).toEqual(['2001年，我来到北京。']);
   });
 
+  it('읽기 연습에서 슬래시를 무시해도 원고 위치와 영어 단어 경계는 유지한다', () => {
+    const raw = '大家/好\\朋友。Hello/world is good.';
+    const result = splitSentences(raw, { readMode: 'chinese-english', ignoreSlashes: true });
+    expect(result.sentences.map((s) => s.text)).toEqual(['大家好朋友。', 'Hello world is good.']);
+    expect(raw.slice(result.sentences[0].sourceStart, result.sentences[0].sourceEnd)).toBe('大家/好\\朋友。');
+    expect(texts('大家/好\\朋友。', { readMode: 'raw' })).toEqual(['大家/好\\朋友。']);
+  });
+
   it('부호뿐인 조각은 버린다', () => {
     expect(texts('。。。\n！\n你好。')).toEqual(['你好。']);
   });

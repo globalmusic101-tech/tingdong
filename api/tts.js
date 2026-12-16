@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'invalid-request' });
   }
   try {
-    const audio = await synthesize({ text, voiceId, rate, pitch }, 4000);
+    const audio = await synthesize({ text, voiceId, rate, pitch }, 4000, req.body.mp3Export === true && text.length <= 300 ? 20000 : 3000);
     res.setHeader('Content-Type', 'audio/mpeg');
     return res.status(200).send(audio);
   } catch {

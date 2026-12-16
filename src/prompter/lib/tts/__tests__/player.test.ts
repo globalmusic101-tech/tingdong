@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { SentencePlayer } from '../player';
+import { buildParams, SentencePlayer } from '../player';
 import { DEFAULT_SETTINGS } from '../../settings';
 const mock = vi.hoisted(() => ({ synth: vi.fn(), local: vi.fn(), cancel: vi.fn() }));
 vi.mock('../edgeTts', () => ({ synthEdge: mock.synth }));
@@ -18,6 +18,10 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 describe('SentencePlayer cancellation and failure', () => {
+  it('온라인 중국어 합성에서만 重置의 발음 보정 문자를 보낸다', () => {
+    expect(buildParams('重置键，重要', { ...DEFAULT_SETTINGS, language: 'zh-CN' }).text).toBe('虫置键，重要');
+    expect(buildParams('重置', { ...DEFAULT_SETTINGS, language: 'ko-KR' }).text).toBe('重置');
+  });
   it('ignores a late online response after stop', async () => {
     let resolve!: (s: string) => void;
     mock.synth.mockReturnValue(new Promise<string>(r => { resolve = r; }));

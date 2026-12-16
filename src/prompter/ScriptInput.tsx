@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { readDocx } from './lib/readDocx';
+import { readFormattedDocx } from './lib/readDocx';
+import { clipboardFormatting, type FormatSpan } from './lib/scriptFormatting';
 import { useLang } from '../lib/i18nContext';
 import type { ReadMode } from './lib/extractChinese';
 
@@ -29,6 +30,8 @@ type Props = {
   readMode: ReadMode;
   onChangeReadMode: (mode: ReadMode) => void;
   onChange: (text: string) => void;
+  onFormattedChange: (text: string, spans: FormatSpan[]) => void;
+  onFormattedPaste: (start: number, end: number, text: string, spans: FormatSpan[]) => void;
   /** 커서를 놓아둔 곳이 있으면 그 위치를 함께 넘긴다 — 거기부터 읽기 시작한다 */
   onStart: (caret: number | null) => void;
   /** 읽던 문장이 원고의 어디였는지 — 돌아왔을 때 그 자리를 보여준다 */
@@ -37,11 +40,12 @@ type Props = {
 
 export function ScriptInput({
   text, sentenceCount, skippedLines, readMode,
-  onChangeReadMode, onChange, onStart, focusRange,
+  onChangeReadMode, onChange, onFormattedChange, onFormattedPaste, onStart, focusRange,
 }: Props) {
   const { t } = useLang();
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [formatWarning, setFormatWarning] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const areaRef = useRef<HTMLTextAreaElement>(null);
   /** 사용자가 textarea를 직접 눌러 시작 위치를 정했는가 */
@@ -71,7 +75,9 @@ export function ScriptInput({
 
     if (file.name.toLowerCase().endsWith('.docx')) {
       try {
-        onChange(await readDocx(file));
+        const result = await readFormattedDocx(file);
+        onFormattedChange(result.text, result.spans);
+        setFormatWarning(result.unsupported);
       } catch {
         setError(t.errDocx);
       }
@@ -92,7 +98,8 @@ export function ScriptInput({
         setError(t.errNotText);
         return;
       }
-      onChange(content);
+      onFormattedChange(content, []);
+      setFormatWarning(false);
     };
     reader.readAsText(file, 'utf-8');
   };
@@ -115,7 +122,18 @@ export function ScriptInput({
           onChange(e.target.value);
         }}
         onClick={() => { caretChosen.current = true; }}
-        onPaste={() => { caretChosen.current = false; }}
+        onPaste={event => {
+          caretChosen.current = false;
+          const plain = event.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
+          if (!plain) return;
+          const html = event.clipboardData.getData('text/html');
+          const spans = clipboardFormatting(html, plain);
+          event.preventDefault();
+          const start = event.currentTarget.selectionStart, end = event.currentTarget.selectionEnd;
+          onFormattedPaste(start, end, plain, spans || []);
+          setFormatWarning(!!html && spans === null);
+          requestAnimationFrame(() => { areaRef.current?.focus(); areaRef.current?.setSelectionRange(start + plain.length, start + plain.length); });
+        }}
         placeholder="大家好，很高兴见到大家！&#10;今天我想和大家一起聊聊这个话题。"
         spellCheck={false}
         onDragOver={(e) => { e.preventDefault(); setDragging(true); }}
@@ -129,6 +147,7 @@ export function ScriptInput({
       />
 
       {error && <div className="pr-input-error">{error}</div>}
+      {formatWarning && <div role="status" className="pr-input-error">{t.scriptFormattingPartial}</div>}
 
       <div className="pr-input-foot">
         <span className="pr-count">
@@ -172,6 +191,8 @@ export function ScriptInput({
           </button>
         </div>
       </div>
+      <p>{t.bracketSkipHint}</p>
+      <p>{t.scriptFormattingHint}</p>
     </div>
   );
 }

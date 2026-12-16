@@ -6,6 +6,10 @@ contextBridge.exposeInMainWorld('tts', {
 });
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  mp3Available: () => ipcRenderer.invoke('mp3:available'),
+  saveMp3: (chunks, gapMs) => ipcRenderer.invoke('mp3:save', { chunks, gapMs }),
+  cancelMp3: () => ipcRenderer.send('mp3:cancel'),
+  setDisplayLock: (token, enabled) => ipcRenderer.invoke('display-lock:set', token, enabled),
   getPinyin: (text) => '', // 메인 프로세스에서 변환 후 같이 보내주므로 빈 헬퍼 처리
   onTranslateText: (callback) => ipcRenderer.on('translate-text', (_event, value) => callback(value)),
   closePopup: () => ipcRenderer.send('close-popup'),

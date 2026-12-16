@@ -31,3 +31,12 @@
 .script-stage.has-translation { height: min(55vh, 600px); }
 .script-translation-fixed { flex: 0 0 clamp(110px, 18vh, 180px); min-height: 0; overflow: auto; margin: 8px 0 0; }
 .script-translation-sentence + .script-translation-sentence::before { content: ' '; }
+
+.script-toolbar .script-screen-switch { display: inline-flex; align-items: center; gap: 7px; background: #155fc0; border-color: #155fc0; color: #fff; font-weight: 700; }
+.script-toolbar .script-screen-switch:hover { background: #104b99; }
+.script-toolbar .script-screen-switch span { font-size: 18px; line-height: 1; }
+.script-toolbar .script-sound { display: inline-flex; align-items: center; gap: 6px; }
+
+.script-toolbar .script-keep-awake { padding: 8px 16px; border-radius: 8px; font-size: 13px; font-weight: 500; }
+.script-toolbar .script-keep-awake[aria-pressed="true"] { border: 2px solid #ed8b00; padding: 7px 15px; }
+.script-awake-active { color: #a65b00; }

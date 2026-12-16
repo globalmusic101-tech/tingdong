@@ -1,17 +1,20 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { pinyin } from 'pinyin-pro';
+import { scriptPinyin } from '../prompter/lib/pinyin';
 import { SentencePlayer } from '../prompter/lib/tts/player';
 import { loadSettings } from '../prompter/lib/settings';
 import { useScriptTranslation } from './useScriptTranslation';
 import { scrollSentenceIndex } from './scrollPosition';
-import { splitSentences } from '../prompter/lib/splitSentences';
+import { clipboardHtml } from './clipboard';
+import { presentationSentences } from './presentationSentences';
+import { scriptTranslations } from '../prompter/lib/scriptTranslations';
 import { useLang } from '../lib/i18nContext';
+import { useKeepAwake } from '../lib/useKeepAwake';
 import './scriptPrompter.css';
 
 type Mark = { color?: string; backgroundColor?: string; fontFamily?: string; fontWeight?: string; fontStyle?: string; textDecoration?: string };
 type Piece = { text: string; mark: Mark };
-type Settings = { size: number; pinyinSize: number; pinyinColor: string; pinyinPosition: 'above' | 'below' | 'off'; position: number; translation: 'off' | 'sentence' | 'paragraph'; speed: number; align: 'left' | 'center'; mirrorX: boolean; mirrorY: boolean; background: string; baseColor: string; margin: number };
-const defaults: Settings = { size: 42, pinyinSize: 16, pinyinColor: '#1a73e8', pinyinPosition: 'above', position: 50, translation: 'off', speed: 10, align: 'left', mirrorX: false, mirrorY: false, background: '#ffffff', baseColor: '#202124', margin: 2 };
+type Settings = { size: number; pinyinSize: number; pinyinColor: string; pinyinPosition: 'above' | 'below' | 'off'; position: number; translation: 'off' | 'sentence' | 'paragraph'; speed: number; align: 'left' | 'center'; mirrorX: boolean; mirrorY: boolean; background: string; baseColor: string; margin: number; keepAwake: boolean };
+const defaults: Settings = { size: 42, pinyinSize: 16, pinyinColor: '#1a73e8', pinyinPosition: 'above', position: 50, translation: 'off', speed: 10, align: 'left', mirrorX: false, mirrorY: false, background: '#ffffff', baseColor: '#202124', margin: 2, keepAwake: false };
 const key = 'scriptPrompter.v1';
 const highlightColors = ['#fff176', '#a5e8a4', '#a9dcff', '#ff7583', '#d4b5f7'];
 
@@ -37,6 +40,7 @@ function readSaved(): { html: string; settings: Settings; index: number } {
         background: /^#[0-9a-f]{6}$/i.test(data.settings?.background) ? data.settings.background : defaults.background,
         baseColor: /^#[0-9a-f]{6}$/i.test(data.settings?.baseColor) ? data.settings.baseColor : defaults.baseColor,
         margin: number(data.settings?.margin, defaults.margin, 0, 35),
+        keepAwake: data.settings?.keepAwake === true,
       },
     };
   } catch { return { html: '', settings: defaults, index: 0 }; }
@@ -82,6 +86,7 @@ export function ScriptPrompter() {
   const [settings, setSettings] = useState(initial.settings);
   const [index, setIndex] = useState(initial.index);
   const [editing, setEditing] = useState(true);
+  const wakeStatus = useKeepAwake(!editing && settings.keepAwake);
   const [saveError, setSaveError] = useState(false);
   const [textColor, setTextColor] = useState('#222222');
   const [menu, setMenu] = useState<{ x: number; y: number; start?: number; end?: number } | null>(null);
@@ -106,12 +111,13 @@ export function ScriptPrompter() {
   const rows = useRef<(HTMLDivElement | null)[]>([]);
   const pieces = useMemo(() => extract(html), [html]);
   const text = useMemo(() => pieces.map(piece => piece.text).join(''), [pieces]);
-  const sentences = useMemo(() => splitSentences(text, { readMode: 'raw' }).sentences, [text]);
+  const sentences = useMemo(() => presentationSentences(text), [text]);
+  const suppliedTranslations = useMemo(() => lang === 'ko' ? scriptTranslations(text, sentences) : [], [text, sentences, lang]);
   const safeIndex = Math.min(index, Math.max(0, sentences.length - 1));
   const currentIndexRef = useRef(safeIndex);
   currentIndexRef.current = safeIndex;
   const translation = useScriptTranslation(
-    sentences.map(sentence => sentence.text), lang, !editing && settings.translation !== 'off', safeIndex,
+    sentences.map(sentence => sentence.text), lang, !editing && settings.translation !== 'off', safeIndex, suppliedTranslations,
   );
   const translationRows = settings.translation === 'sentence'
     ? [safeIndex]
@@ -406,19 +412,25 @@ export function ScriptPrompter() {
     return sentences.map(sentence => {
       const source = text.slice(sentence.sourceStart, sentence.sourceEnd);
       const start = sentence.sourceStart + source.length - source.trimStart().length;
-      const end = start + sentence.text.length;
+      const end = sentence.sourceEnd;
       while (characterIndex < characters.length && characters[characterIndex].offset < start) characterIndex++;
       const chars = [];
-      while (characterIndex < characters.length && characters[characterIndex].offset < end) chars.push(characters[characterIndex++]);
-      return { chars, readings: pinyin(sentence.text, { type: 'array', toneType: 'symbol' }) };
+      while (characterIndex < characters.length && characters[characterIndex].offset < end) {
+        const item = characters[characterIndex++];
+        if (!/[\uac00-\ud7a3\u1100-\u11ff\u3130-\u318f]/.test(item.char)) chars.push(item);
+      }
+      while (chars.length && /\s/.test(chars[chars.length - 1].char)) chars.pop();
+      return { chars, readings: scriptPinyin(sentence.text) };
     });
   }, [pieces, sentences, text]);
 
   return <div className="script-prompter">
     <div className="script-toolbar">
-      {!editing && <button className={soundEnabled ? 'script-sound is-on' : 'script-sound'} aria-pressed={soundEnabled} onClick={toggleSound}>{soundEnabled ? t.scriptSoundOff : t.scriptSoundOn}</button>}
+      <button className="script-screen-switch" onClick={toggleEditing}>{!editing && <span aria-hidden="true">⬅</span>}{editing ? t.scriptPresent : t.scriptEdit}{editing && <span aria-hidden="true">➡</span>}</button>
+      <button aria-pressed={settings.keepAwake} className="script-keep-awake" onClick={() => update('keepAwake', !settings.keepAwake)}>{t.keepAwake} {settings.keepAwake ? '✓' : ''}</button>
+      {!editing && settings.keepAwake && <span role="status" className={wakeStatus === 'active' ? 'script-awake-active' : undefined}>{wakeStatus === 'active' ? t.keepAwakeActive : wakeStatus === 'unavailable' ? t.keepAwakeUnavailable : ''}</span>}
+      {!editing && <button className={soundEnabled ? 'script-sound is-on' : 'script-sound'} aria-pressed={soundEnabled} onClick={toggleSound}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 5 6 9H3v6h3l5 4V5Z" />{soundEnabled ? <><path d="M15 9a4 4 0 0 1 0 6" /><path d="M18 6a8 8 0 0 1 0 12" /></> : <><path d="m16 9 5 6" /><path d="m21 9-5 6" /></>}</svg>{soundEnabled ? t.scriptSoundOff : t.scriptSoundOn}</button>}
       {!editing && <button onClick={toggleScroll} aria-pressed={scrolling}>{scrolling ? t.scriptPause : t.scriptPlay}</button>}
-      <button onClick={toggleEditing}>{editing ? t.scriptPresent : t.scriptEdit}</button>
       {editing ? <>
         <label>{t.scriptFont} <select defaultValue="" onChange={e => { command('fontName', e.target.value); e.target.value = ''; }}><option value="" disabled>—</option><option value="sans-serif">Sans-serif</option><option value="serif">Serif</option><option value="monospace">Monospace</option></select></label>
         <button onMouseDown={e => e.preventDefault()} onClick={() => command('bold')}>{t.scriptBold}</button>
@@ -469,7 +481,13 @@ export function ScriptPrompter() {
           setMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 260)), y: Math.max(8, Math.min(event.clientY, window.innerHeight - 110)) });
         }}
         onDrop={e => { e.preventDefault(); editor.current?.focus(); document.execCommand('insertText', false, e.dataTransfer.getData('text/plain')); }}
-        onPaste={e => { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); }} />
+        onPaste={e => {
+          e.preventDefault();
+          const plain = e.clipboardData.getData('text/plain');
+          if (!plain) return;
+          const formatted = clipboardHtml(e.clipboardData.getData('text/html'), plain);
+          document.execCommand(formatted === null ? 'insertText' : 'insertHTML', false, formatted ?? plain);
+        }} />
 
       {!sentences.length && <p>{t.scriptEmpty}</p>}
     </> : <>

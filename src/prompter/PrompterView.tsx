@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { pinyin } from 'pinyin-pro';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { scriptPinyin } from './lib/pinyin';
 import type { Sentence } from './lib/splitSentences';
 import type { PrompterSettings } from './lib/settings';
 import type { PlayStatus, Range } from './hooks/usePrompter';
@@ -7,9 +7,15 @@ import { chunkPinyin, toWordChunks, type WordChunk } from './lib/wordChunks';
 import { lookupCached, lookupSentenceCached, peekSentence, peekWord, switchToFreeDictionary } from './lib/wordLookup';
 import { useLang } from '../lib/i18nContext';
 import type { LookupOutcome } from '../lib/translate';
+import type { FormatSpan } from './lib/scriptFormatting';
+import { bracketNotes } from './lib/bracketNotes';
 
 type Props = {
   sentences: Sentence[];
+  suppliedTranslations: (string | undefined)[];
+  styles: CSSProperties[][];
+  sourceText: string;
+  formatting: FormatSpan[];
   index: number;
   status: PlayStatus;
   settings: PrompterSettings;
@@ -38,7 +44,7 @@ type WordCard = {
   error?: string;
 };
 
-export function PrompterView({ sentences, index, status, settings, range, pendingStart, onSelect }: Props) {
+export function PrompterView({ sentences, suppliedTranslations, styles, sourceText, formatting, index, status, settings, range, pendingStart, onSelect }: Props) {
   const { lang, t } = useLang();
   const viewportRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -54,6 +60,18 @@ export function PrompterView({ sentences, index, status, settings, range, pendin
    */
   const [browseDelta, setBrowseDelta] = useState(0);
   const browsing = browseDelta !== 0;
+  const notes = useMemo(() => bracketNotes(sourceText, sentences), [sourceText, sentences]);
+  const renderNotes = (group: number) => notes[group].map(note => {
+    let pos = note.start;
+    const visible = browsing || Math.abs(group - index) <= Math.max(1, settings.contextBefore, settings.contextAfter);
+    return <div key={note.start} className="pr-note-line" aria-label={t.bracketSkipHint} style={{ fontSize: settings.fontSize * 0.62, opacity: visible ? 0.65 : 0 }}>
+      {[...note.text].map((char, i) => {
+        const style = Object.assign({}, ...formatting.filter(span => span.start <= pos && pos < span.end).map(span => span.style));
+        pos += char.length;
+        return <span key={i} style={style}>{char}</span>;
+      })}
+    </div>;
+  });
 
   /**
    * 글자마다 성조를 붙인다. 위·아래 어느 쪽이든 글자별로 다는 건 같고,
@@ -67,7 +85,7 @@ export function PrompterView({ sentences, index, status, settings, range, pendin
     // 병음을 끈 상태에서도 단어 칸은 있어야 마우스로 뜻을 볼 수 있다
     const readings = settings.pinyinMode === 'off'
       ? null
-      : pinyin(text, { type: 'array', toneType: 'symbol' });
+      : scriptPinyin(text);
 
     const chars = [...text].map((char, i) => ({
       char,
@@ -81,7 +99,7 @@ export function PrompterView({ sentences, index, status, settings, range, pendin
   /** 마우스를 올린 단어의 사전 카드. 마우스를 떼도 남겨 둔다 — 읽는 동안 사라지면 못 본다. */
   const [card, setCard] = useState<WordCard | null>(null);
   /** 지금 읽고 있는 문장의 뜻. 단어와 상관없이 늘 띄워둔다. */
-  const [context, setContext] = useState<{ zh: string; ko: string | null; failed?: boolean } | null>(null);
+  const [context, setContext] = useState<{ zh: string; ko: string | null; index: number; lang: string; failed?: boolean } | null>(null);
   const hoverTimer = useRef<number | null>(null);
   const lookupId = useRef(0);
 
@@ -95,36 +113,41 @@ export function PrompterView({ sentences, index, status, settings, range, pendin
   // 문장이 바뀌면 그 문장의 뜻을 바로 띄우고, 다음 문장 것도 미리 받아둔다.
   // 미리 받아두지 않으면 자동 진행으로 넘어갈 때마다 뜻이 한 박자 늦게 뜬다.
   useEffect(() => {
+    let active = true;
     const zh = sentences[index]?.text ?? '';
     if (!zh) {
       setContext(null);
-      return;
+      return () => { active = false; };
     }
 
+    const supplied = lang === 'ko' ? suppliedTranslations[index] : undefined;
     const cached = peekSentence(zh, lang);
-    if (cached !== undefined) {
-      setContext({ zh, ko: cached });
+    if (supplied) {
+      setContext({ zh, ko: supplied, index, lang });
+    } else if (cached !== undefined) {
+      setContext({ zh, ko: cached, index, lang });
     } else {
-      setContext({ zh, ko: null });
+      setContext({ zh, ko: null, index, lang });
       lookupSentenceCached(zh, lang).then(
-        (ko) => setContext((now) => (now?.zh === zh ? { zh, ko } : now)),
-        () => setContext((now) => (now?.zh === zh ? { zh, ko: null, failed: true } : now)),
+        (ko) => { if (active) setContext({ zh, ko, index, lang }); },
+        () => { if (active) setContext({ zh, ko: null, index, lang, failed: true }); },
       );
     }
 
     const nextZh = sentences[index + 1]?.text;
-    if (nextZh && peekSentence(nextZh, lang) === undefined) {
+    if (nextZh && !(lang === 'ko' && suppliedTranslations[index + 1]) && peekSentence(nextZh, lang) === undefined) {
       lookupSentenceCached(nextZh, lang).catch(() => { /* 미리 받는 것뿐이라 실패해도 그만 */ });
     }
     // 언어가 바뀌면 문장 뜻도 새 언어로 다시 받는다
-  }, [sentences, index, lang]);
+    return () => { active = false; };
+  }, [sentences, suppliedTranslations, index, lang]);
 
   const onWordEnter = useCallback((chunk: WordChunk) => {
     if (!chunk.isWord) return;
     cancelPendingLookup();
 
     // 병음을 꺼둔 상태여도 사전 카드에는 읽는 법이 있어야 한다
-    const reading = chunkPinyin(chunk) || pinyin(chunk.text, { toneType: 'symbol' });
+    const reading = chunkPinyin(chunk) || scriptPinyin(chunk.text).join(' ');
 
     // 이미 찾아둔 단어는 기다릴 이유가 없다
     const cached = peekWord(chunk.text, lang);
@@ -293,9 +316,9 @@ export function PrompterView({ sentences, index, status, settings, range, pendin
             hidden ? 'is-hidden' : '',
           ].filter(Boolean).join(' ');
 
-          return (
+          return <Fragment key={i}>
+            {renderNotes(i)}
             <div
-              key={i}
               ref={(el) => { lineRefs.current[i] = el; }}
               className={classes}
               style={{
@@ -325,25 +348,26 @@ export function PrompterView({ sentences, index, status, settings, range, pendin
                       >
                         {chunk.chars.map((item, k) =>
                           item.reading ? (
-                            <ruby key={k}>
+                            <ruby key={k} style={styles[i]?.[wordChunks.slice(0, w).reduce((n, part) => n + part.chars.length, 0) + k]}>
                               {item.char}
                               <rt>{item.reading}</rt>
                             </ruby>
                           ) : (
-                            <span key={k}>{item.char}</span>
+                            <span key={k} style={styles[i]?.[wordChunks.slice(0, w).reduce((n, part) => n + part.chars.length, 0) + k]}>{item.char}</span>
                           ),
                         )}
                       </span>
                     ))
-                  : sentence.text}
+                  : [...sentence.text].map((char, j) => <span key={j} style={styles[i]?.[j]}>{char}</span>)}
               </div>
 
             </div>
-          );
+          </Fragment>;
         })}
+        {renderNotes(sentences.length)}
       </div>
 
-      {context && context.zh === (sentences[index]?.text ?? '') && (
+      {context && context.index === index && context.lang === lang && context.zh === (sentences[index]?.text ?? '') && (
         <div className="pr-word-card" ref={attachCard} style={{ maxHeight: cardMax }}>
           {card && (
             <div className="pr-word-card-word">
@@ -393,7 +417,8 @@ export function PrompterView({ sentences, index, status, settings, range, pendin
           )}
 
           {/* 문장 뜻은 늘 맨 아래 같은 자리에 — 단어를 짚어도 이 줄은 움직이지 않는다 */}
-          <div className="pr-word-card-sentence">
+          <div className="pr-word-card-sentence" style={{ whiteSpace: 'pre-wrap' }}>
+            {lang === 'ko' && suppliedTranslations[index] && <div className="pr-word-card-dim">{t.cardScriptTranslation}</div>}
             {context.ko
               ? context.ko
               : context.failed

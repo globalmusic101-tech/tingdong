@@ -50,6 +50,7 @@ export function useScriptTranslation(
   lang: UiLang,
   enabled: boolean,
   currentIndex: number,
+  supplied: readonly (string | undefined)[] = [],
 ) {
   const textsKey = JSON.stringify(sentences);
   const texts = useMemo(() => JSON.parse(textsKey) as string[], [textsKey]);
@@ -61,13 +62,16 @@ export function useScriptTranslation(
   const [result, setResult] = useState<Result & { source: string }>({
     source: '', translations: [], completed: 0, failed: false, saveFailed: false,
   });
-  const source = JSON.stringify([lang, textsKey]);
+  const suppliedKey = JSON.stringify(supplied);
+  const source = JSON.stringify([lang, textsKey, suppliedKey]);
 
   useEffect(() => {
     if (!enabled || !texts.length) return;
     const controller = new AbortController();
-    const groups = groupSentencesForFree(texts);
-    const translations: (string | null)[] = Array(texts.length).fill(null);
+    const provided = JSON.parse(suppliedKey) as (string | null)[];
+    const missing = texts.map((_, index) => index).filter(index => !provided[index]);
+    const groups = groupSentencesForFree(missing.map(index => texts[index])).map(group => group.map(index => missing[index]));
+    const translations: (string | null)[] = texts.map((_, index) => provided[index] || null);
     const pending: number[][] = [];
     for (const group of groups) {
       const input = group.map(i => texts[i]);
@@ -121,7 +125,7 @@ export function useScriptTranslation(
     };
     void run();
     return () => controller.abort();
-  }, [enabled, texts, textsKey, lang, source, attempt, cache]);
+  }, [enabled, texts, textsKey, lang, source, suppliedKey, attempt, cache]);
 
   const visible = result.source === source
     ? result

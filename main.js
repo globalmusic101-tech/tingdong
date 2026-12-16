@@ -1,6 +1,6 @@
 import {
   app, BrowserWindow, globalShortcut, clipboard,
-  screen, Tray, Menu, ipcMain, nativeImage, systemPreferences, dialog
+  screen, Tray, Menu, ipcMain, nativeImage, systemPreferences, dialog, powerSaveBlocker
 } from 'electron';
 import path from 'path';
 import fs from 'fs';
@@ -9,6 +9,7 @@ import { exec, spawn } from 'child_process';
 import { pinyin } from 'pinyin-pro';
 import { registerTtsBridge } from './electron/ttsBridge.js';
 import { convertBibleFile, validateLocalBible } from './electron/localBible.js';
+import { assembleMp3, findFfmpeg } from './electron/mp3Export.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname  = path.dirname(__filename);
@@ -49,6 +50,43 @@ let tray         = null;
 let isPopupPinned = false;
 let isQuitting    = false;
 let nativeSpeechProcess = null;
+let exportJob = null;
+function cancelMp3Export() { if (exportJob) { exportJob.cancelled = true; exportJob.child?.kill('SIGTERM'); } }
+ipcMain.handle('mp3:available', event => event.sender === mainWindow?.webContents && !!findFfmpeg());
+ipcMain.on('mp3:cancel', event => { if (event.sender === mainWindow?.webContents) cancelMp3Export(); });
+ipcMain.handle('mp3:save', async (event, payload) => {
+  if (event.sender !== mainWindow?.webContents || exportJob) return { ok: false, code: 'invalid' };
+  const ffmpeg = findFfmpeg();
+  if (!ffmpeg || !payload || !Array.isArray(payload.chunks) || payload.chunks.length < 1 || payload.chunks.length > 500 || !Number.isInteger(payload.gapMs) || payload.gapMs < 0 || payload.gapMs > 4000) return { ok: false, code: 'invalid' };
+  if (payload.chunks.some(item => !(item instanceof Uint8Array) || !item.length || item.length > 2_000_000) || payload.chunks.reduce((sum, item) => sum + item.length, 0) > 100_000_000) return { ok: false, code: 'invalid' };
+  const job = { cancelled: false, child: null };
+  exportJob = job;
+  try {
+    const picked = await dialog.showSaveDialog(mainWindow, { defaultPath: 'tingdong-reading.mp3', filters: [{ name: 'MP3', extensions: ['mp3'] }], properties: ['showOverwriteConfirmation', 'createDirectory'] });
+    if (picked.canceled || !picked.filePath || job.cancelled) return { ok: false, code: 'cancelled' };
+    await assembleMp3({ ffmpeg, chunks: payload.chunks, gapMs: payload.gapMs, destination: picked.filePath, job });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, code: job.cancelled ? 'cancelled' : 'failed' };
+  } finally { if (exportJob === job) exportJob = null; }
+});
+const displayLocks = new Map();
+function clearDisplayLocks() {
+  for (const id of displayLocks.values()) if (powerSaveBlocker.isStarted(id)) powerSaveBlocker.stop(id);
+  displayLocks.clear();
+}
+ipcMain.handle('display-lock:set', (event, token, enabled) => {
+  if (!mainWindow || event.sender !== mainWindow.webContents || typeof token !== 'string') return false;
+  const id = displayLocks.get(token);
+  if (!enabled) {
+    if (id !== undefined && powerSaveBlocker.isStarted(id)) powerSaveBlocker.stop(id);
+    displayLocks.delete(token);
+    return true;
+  }
+  if (!mainWindow.isVisible() || mainWindow.isMinimized()) return false;
+  if (id === undefined) displayLocks.set(token, powerSaveBlocker.start('prevent-display-sleep'));
+  return true;
+});
 
 const getSelectionSrcPath = path.join(__dirname, 'GetSelection.swift');
 const getSelectionBinPath = path.join(__dirname, 'GetSelection');
@@ -89,6 +127,12 @@ function createWindow() {
   });
 
   mainWindow.setMenuBarVisibility(false);
+  mainWindow.on('hide', clearDisplayLocks);
+  mainWindow.on('hide', cancelMp3Export);
+  mainWindow.on('closed', cancelMp3Export);
+  mainWindow.on('minimize', clearDisplayLocks);
+  mainWindow.on('closed', clearDisplayLocks);
+  mainWindow.webContents.on('render-process-gone', clearDisplayLocks);
 
   // 문서의 <title>이 창 제목을 덮어쓰지 못하게 한다 — 앱 이름은 여기서 정한다
   mainWindow.on('page-title-updated', (e) => {
