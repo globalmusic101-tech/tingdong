@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { loadUiLang, saveUiLang, stringsFor, targetLangFor, type Strings, type UiLang } from './i18n';
 
 type LangValue = {
@@ -18,6 +18,12 @@ export function LangProvider({ children }: { children: ReactNode }) {
     setLangState(next);
     saveUiLang(next);
   }, []);
+
+  // 창 제목·트레이는 메인 프로세스가 그린다. 처음 정해진 언어와 바꾼 언어를 모두 알려야
+  // 껍데기만 기기 언어로 남지 않는다. 웹에서는 다리가 없으니 아무 일도 하지 않는다.
+  useEffect(() => {
+    window.electronAPI?.syncUiLang?.(lang);
+  }, [lang]);
 
   const value = useMemo<LangValue>(
     () => ({ lang, target: targetLangFor(lang), t: stringsFor(lang), setLang }),
