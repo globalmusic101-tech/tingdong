@@ -1,13 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { sendUsage, setUsageNoticeVisible, usageChanged } from './lib/usage';
+import { useState } from 'react';
 import App from './App';
+import { ScriptPrompter } from './scriptPrompter/ScriptPrompter';
 import { PrompterApp } from './prompter/PrompterApp';
 import { BibleStudy } from './bible/BibleStudy';
 import { LangProvider, useLang } from './lib/i18nContext';
 import type { UiLang } from './lib/i18n';
 import './appShell.css';
 
-type Mode = 'translate' | 'prompter' | 'bible';
+type Mode = 'translate' | 'prompter' | 'bible' | 'script';
 
 /**
  * 언어 선택은 탭 줄 오른쪽 끝에 둔다 (02-screens).
@@ -34,31 +34,14 @@ function LangToggle() {
 
 function Shell() {
   const { t } = useLang();
-  const lastFeature = useRef('');
-  const noticeRef = useRef<HTMLParagraphElement>(null);
-  const [noticeReady, setNoticeReady] = useState(false);
   const [mode, setMode] = useState<Mode>(
     () => {
       try {
         const saved = localStorage.getItem('app.mode');
-        return saved === 'translate' || saved === 'prompter' ? saved : 'bible';
+        return saved === 'translate' || saved === 'prompter' || saved === 'script' ? saved : 'bible';
       } catch { return 'bible'; }
     },
   );
-
-  useEffect(() => {
-    const update = () => setNoticeReady(true);
-    window.addEventListener(usageChanged, update);
-    const notice = noticeRef.current;
-    if (!notice || typeof IntersectionObserver === 'undefined') return () => window.removeEventListener(usageChanged, update);
-    const observer = new IntersectionObserver(entries => { if (entries.some(entry => entry.isIntersecting && entry.intersectionRatio >= 1)) { setUsageNoticeVisible(); setNoticeReady(true); observer.disconnect(); } }, { threshold: 1 });
-    observer.observe(notice);
-    return () => { observer.disconnect(); window.removeEventListener(usageChanged, update); };
-  }, []);
-  useEffect(() => {
-    if (!noticeReady) return;
-    if (lastFeature.current !== mode && sendUsage({ kind: 'feature', mode })) lastFeature.current = mode;
-  }, [mode, noticeReady]);
 
   const pick = (next: Mode) => {
     setMode(next);
@@ -77,11 +60,12 @@ function Shell() {
         <button className={mode === 'prompter' ? 'is-on' : ''} onClick={() => pick('prompter')}>
           {t.navPractice}
         </button>
+        <button className={mode === 'script' ? 'is-on' : ''} onClick={() => pick('script')}>{t.navScript}</button>
         <LangToggle />
+        <img className="shell-logo" src="./tingdong-icon-192.png" alt="Tingdong" />
       </nav>
-      <div className="usage-settings" role="note"><p ref={noticeRef}>{t.usageNotice}</p><details><summary>{t.usageSettings}</summary><p>{t.usagePassageNotice}</p></details></div>
       <div className="shell-body">
-        {mode === 'bible' ? <BibleStudy /> : mode === 'translate' ? <App /> : <PrompterApp />}
+        {mode === 'bible' ? <BibleStudy /> : mode === 'translate' ? <App /> : mode === 'prompter' ? <PrompterApp /> : <ScriptPrompter />}
       </div>
     </div>
   );

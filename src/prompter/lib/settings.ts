@@ -37,6 +37,7 @@ export type PrompterSettings = {
   fontStyle: 'sans' | 'serif';
   /** 웹에서 사용자가 고른 브라우저 로컬 음성. Electron native speech에서는 무시합니다. */
   browserVoiceURI?: string;
+  keepAwake: boolean;
 };
 
 export const DEFAULT_SETTINGS: PrompterSettings = {
@@ -58,6 +59,7 @@ export const DEFAULT_SETTINGS: PrompterSettings = {
   maxChars: 45,
   readMode: 'chinese-english',
   fontStyle: 'sans',
+  keepAwake: false,
 };
 
 const SETTINGS_KEY = 'prompter.settings';

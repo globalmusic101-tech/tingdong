@@ -6,6 +6,10 @@ contextBridge.exposeInMainWorld('tts', {
 });
 
 contextBridge.exposeInMainWorld('electronAPI', {
+  mp3Available: () => ipcRenderer.invoke('mp3:available'),
+  saveMp3: (chunks, gapMs) => ipcRenderer.invoke('mp3:save', { chunks, gapMs }),
+  cancelMp3: () => ipcRenderer.send('mp3:cancel'),
+  setDisplayLock: (token, enabled) => ipcRenderer.invoke('display-lock:set', token, enabled),
   getPinyin: (text) => '', // 메인 프로세스에서 변환 후 같이 보내주므로 빈 헬퍼 처리
   onTranslateText: (callback) => ipcRenderer.on('translate-text', (_event, value) => callback(value)),
   closePopup: () => ipcRenderer.send('close-popup'),
@@ -14,6 +18,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   requestAccessibility: () => ipcRenderer.send('request-accessibility'),
   // 번역기 탭의 엔진 설정을 메인 프로세스에 맡겨둔다 — 팝업 창은 localStorage를 공유하지 못한다
   syncEngineConfig: (cfg) => ipcRenderer.send('sync-engine-config', cfg),
+  // 화면 언어를 메인 프로세스에 알린다 — 창 제목·트레이 메뉴가 같은 언어를 따른다
+  syncUiLang: (lang) => ipcRenderer.send('ui-lang', lang),
   // 설정 정보 읽기/쓰기를 위한 localStorage 연동
   getStorageItem: (key) => {
     return new Promise((resolve) => {

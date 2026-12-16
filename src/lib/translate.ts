@@ -63,23 +63,45 @@ export const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve
  * 긴 글을 무료 API가 삼킬 수 있는 크기로 자른다.
  * 줄이 있는 글은 줄 단위로 묶는다 — 줄 수가 어긋나면 단어 뜻이 통째로 밀린다.
  */
-export function chunkForFree(text: string): { parts: string[]; joiner: string } {
+export function chunkForFree(text: string): { parts: string[]; joiner: string; separators?: string[] } {
   if (text.length <= FREE_MAX_CHARS) return { parts: [text], joiner: '' };
 
   if (text.includes('\n')) {
-    const parts: string[] = [];
-    let cur: string[] = [];
-    let len = 0;
-    for (const line of text.split('\n')) {
-      if (cur.length && len + line.length + 1 > FREE_MAX_CHARS) {
-        parts.push(cur.join('\n'));
-        cur = [];
-        len = 0;
-      }
-      cur.push(line);
-      len += line.length + 1;
+    const lines = text.split('\n');
+    if (lines.some(line => line.length > FREE_MAX_CHARS)) {
+      const parts: string[] = [];
+      const separators: string[] = [];
+      lines.forEach((line, lineIndex) => {
+        let chunk = '';
+        let first = true;
+        const add = () => {
+          if (parts.length) separators.push(first && lineIndex > 0 ? '\n' : '');
+          parts.push(chunk);
+          chunk = '';
+          first = false;
+        };
+        for (const char of line) {
+          if (chunk.length + char.length > FREE_MAX_CHARS) add();
+          chunk += char;
+        }
+        add();
+      });
+      return { parts, joiner: '', separators };
     }
-    if (cur.length) parts.push(cur.join('\n'));
+
+    const parts: string[] = [];
+    let current: string[] = [];
+    let length = 0;
+    for (const line of lines) {
+      if (current.length && length + line.length + 1 > FREE_MAX_CHARS) {
+        parts.push(current.join('\n'));
+        current = [];
+        length = 0;
+      }
+      current.push(line);
+      length += line.length + 1;
+    }
+    if (current.length) parts.push(current.join('\n'));
     return { parts, joiner: '\n' };
   }
 
@@ -88,7 +110,12 @@ export function chunkForFree(text: string): { parts: string[]; joiner: string } 
   for (const piece of text.split(/(?<=[。！？!?.])/)) {
     if (piece.length > FREE_MAX_CHARS) {
       if (cur) { parts.push(cur); cur = ''; }
-      for (let i = 0; i < piece.length; i += FREE_MAX_CHARS) parts.push(piece.slice(i, i + FREE_MAX_CHARS));
+      let chunk = '';
+      for (const char of piece) {
+        if (chunk.length + char.length > FREE_MAX_CHARS) { parts.push(chunk); chunk = ''; }
+        chunk += char;
+      }
+      if (chunk) parts.push(chunk);
       continue;
     }
     if (cur && cur.length + piece.length > FREE_MAX_CHARS) { parts.push(cur); cur = ''; }
@@ -144,19 +171,22 @@ function rememberClient(index: number): void {
 }
 
 /** 한 덩어리 요청. 막힌 client는 건너뛰고, 일시 오류는 잠깐 쉬었다 다시 시도한다. */
-async function translateFreeOnce(text: string, targetLang: string): Promise<string> {
+async function translateFreeOnce(text: string, targetLang: string, signal?: AbortSignal, strict = false): Promise<string> {
   let lastErr: unknown;
   const start = preferredClientIndex();
 
   for (let round = 0; round < 2; round++) {
     for (let step = 0; step < FREE_CLIENTS.length; step++) {
+      signal?.throwIfAborted();
       const index = (start + step) % FREE_CLIENTS.length;
       const client = FREE_CLIENTS[index];
       if (round > 0 && step === 0) await sleep(800);
 
       try {
+        signal?.throwIfAborted();
         const response = await fetch(
-          `https://translate.googleapis.com/translate_a/single?client=${client}&sl=auto&tl=${targetLang}&dt=t&q=${encodeURIComponent(text)}`
+          `https://translate.googleapis.com/translate_a/single?client=${client}&sl=auto&tl=${targetLang}&dt=t&q=${encodeURIComponent(text)}`,
+          { signal },
         );
         // 429·403은 이 client가 막힌 것 — 다음 client로 넘어간다
         if (response.status === 429 || response.status === 403 || response.status >= 500) {
@@ -169,9 +199,15 @@ async function translateFreeOnce(text: string, targetLang: string): Promise<stri
         const data = await response.json();
         if (index !== start) rememberClient(index);
         // 번역할 것이 없으면(부호·숫자만) 원문을 그대로 돌려준다
-        if (!Array.isArray(data?.[0])) return text;
-        return data[0].map((item: [string]) => item[0]).join('');
+        if (!Array.isArray(data?.[0])) {
+          if (strict && /[\p{L}]/u.test(text)) throw Object.assign(new Error('Invalid translation response'), { fatal: true });
+          return text;
+        }
+        const translated = data[0].map((item: [string]) => item[0]).join('');
+        if (strict && !translated.trim()) throw Object.assign(new Error('Empty translation response'), { fatal: true });
+        return translated;
       } catch (err) {
+        if (signal?.aborted) throw err;
         lastErr = err;
         if ((err as { fatal?: boolean })?.fatal) throw err;
       }
@@ -180,14 +216,15 @@ async function translateFreeOnce(text: string, targetLang: string): Promise<stri
   throw lastErr;
 }
 
-export async function translateFree(text: string, targetLang: string): Promise<string> {
+export async function translateFree(text: string, targetLang: string, signal?: AbortSignal, strict = false): Promise<string> {
+  signal?.throwIfAborted();
   if (!text.trim()) return '';
-  const { parts, joiner } = chunkForFree(text);
-  if (parts.length === 1) return translateFreeOnce(parts[0], targetLang);
+  const { parts, joiner, separators } = chunkForFree(text);
+  if (parts.length === 1) return translateFreeOnce(parts[0], targetLang, signal, strict);
   // 나눈 조각은 순차로 — 한꺼번에 보내면 그 자체로 막힌다
   const out: string[] = [];
-  for (const part of parts) out.push(await translateFreeOnce(part, targetLang));
-  return out.join(joiner);
+  for (const part of parts) out.push(part ? await translateFreeOnce(part, targetLang, signal, strict) : '');
+  return separators ? out.map((part, i) => i ? separators[i - 1] + part : part).join('') : out.join(joiner);
 }
 
 /**

@@ -22,7 +22,9 @@ export function silentSeconds(chars: number, rate: number): number {
 export function buildParams(text: string, settings: PrompterSettings): SynthParams {
   const preset = resolveVoice(settings.gender, settings.tone, settings.language);
   return {
-    text,
+    // Edge 낭독에서 重置를 zhòng으로 잘못 읽는 사례의 발음 보정입니다.
+    // 화면과 번역 원문은 바꾸지 않으며, 기기 음성에는 적용하지 않습니다.
+    text: settings.language === 'zh-CN' ? text.replace(/重置/g, '虫置') : text,
     voiceId: preset.voiceId,
     rate: toRateString(settings.rate, preset.ratePct),
     pitch: toPitchString(settings.pitchPct, preset.pitchPct),
@@ -155,6 +157,7 @@ export class SentencePlayer {
       return;
     }
 
+    if (text.length > 2000) { this.fail('text-too-long', id); return; }
     this.events.onStatus('loading');
     try {
       const audio = await this.edgeAudio(buildParams(text, settings));

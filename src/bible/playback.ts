@@ -9,7 +9,7 @@ export class StudyPlayback {
   private generation = 0;
   constructor(private lines: StudySentence[], private audio: AudioPort, private notify: (s: Playback) => void,
     private repeats = 0, private gapMs = 0, index = 0, private onComplete?: () => void) {
-    this.state = { phase: 'idle', index, count: 0, mode: null };
+    this.state = { phase: 'idle', index: Math.max(0, Math.min(index, lines.length - 1)), count: 0, mode: null };
   }
   private publish(patch: Partial<Playback>) { this.state = { ...this.state, ...patch }; this.notify(this.state); }
   stop() {
@@ -25,7 +25,7 @@ export class StudyPlayback {
     if (this.state.mode === 'repeat' && this.state.index === index) { this.stop(); return; }
     this.start(index, 'repeat');
   }
-  sequence() { this.start(0, 'sequence'); }
+  sequence() { if (this.lines.length) this.start(0, 'sequence'); }
   private start(index: number, mode: 'repeat' | 'sequence') {
     this.stop();
     this.publish({ index, count: 0, mode });

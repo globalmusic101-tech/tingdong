@@ -53,6 +53,8 @@ type Props = {
   onChange: (patch: Partial<PrompterSettings>) => void;
   edgeAvailable: boolean;
   pace: number | null;
+  exportControl: ReactNode;
+  duration: number | 'measuring' | 'unavailable';
   /** 메뉴가 열려 있는 동안은 단축키를 멈춘다 */
   onOpenChange: (open: boolean) => void;
 };
@@ -77,7 +79,7 @@ const toneHints = (t: Strings): Record<Tone, string> => ({
   chat: t.toneHintChat,
 });
 
-export function MenuBar({ settings, onChange, edgeAvailable, pace, onOpenChange }: Props) {
+export function MenuBar({ settings, onChange, edgeAvailable, pace, duration, exportControl, onOpenChange }: Props) {
   const { t } = useLang();
   const PINYIN_LABELS = pinyinLabels(t);
   const TONE_LABELS = toneLabels(t);
@@ -101,7 +103,7 @@ export function MenuBar({ settings, onChange, edgeAvailable, pace, onOpenChange 
     if (openId === null) return;
 
     const onPointerDown = (event: MouseEvent) => {
-      if (!barRef.current?.contains(event.target as Node)) open(null);
+      if (!barRef.current?.contains(event.target as Node) || (event.target instanceof Element && event.target.closest('.pr-export'))) open(null);
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
@@ -261,11 +263,6 @@ export function MenuBar({ settings, onChange, edgeAvailable, pace, onOpenChange 
             {t.moreAutoAdvance}
           </label>
 
-          <label className="pr-check">
-            <input type="checkbox" checked={settings.splitLongSentences}
-                   onChange={(e) => onChange({ splitLongSentences: e.target.checked })} />
-            {t.moreSplitLong(settings.maxChars)}
-          </label>
           <label className="pr-check" title={edgeAvailable ? '' : t.moreOfflineHint}>
             <input type="checkbox" checked={settings.engine === 'local'} disabled={!edgeAvailable}
                    onChange={(e) => onChange({ engine: e.target.checked ? 'local' : 'edge' })} />
@@ -281,6 +278,8 @@ export function MenuBar({ settings, onChange, edgeAvailable, pace, onOpenChange 
         </button>
       </Menu>
 
+      {exportControl}
+      {duration !== 'unavailable' && <span className="pr-duration" title={t.durationHint}>{t.durationLabel}: {duration === 'measuring' ? t.durationMeasuring : t.durationValue(Math.max(1, Math.round(duration)))}</span>}
       <span className="pr-menubar-voice">{settings.muted ? t.menubarMuted : voiceName(preset)}</span>
     </div>
   );

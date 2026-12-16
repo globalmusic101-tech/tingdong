@@ -42,7 +42,7 @@ function buildSsml({ text, voiceId, rate, pitch }) {
   );
 }
 
-export async function synthesize(params, connectionTimeoutMs = 0) {
+export async function synthesize(params, connectionTimeoutMs = 0, synthesisTimeoutMs = SYNTH_TIMEOUT_MS) {
   const tts = new MsEdgeTTS();
   try {
     let connectionTimer;
@@ -58,7 +58,7 @@ export async function synthesize(params, connectionTimeoutMs = 0) {
     const chunks = [];
 
     await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('음성 합성 응답이 없습니다 (3초)')), SYNTH_TIMEOUT_MS);
+      const timer = setTimeout(() => reject(new Error(`음성 합성 응답이 없습니다 (${synthesisTimeoutMs / 1000}초)`)), synthesisTimeoutMs);
       const finish = (err) => {
         clearTimeout(timer);
         err ? reject(err) : resolve();

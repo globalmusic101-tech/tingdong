@@ -29,7 +29,7 @@ export function usePrompter(sentences: Sentence[], settings: PrompterSettings, s
   useEffect(() => {
     paceSamples.current = [];
     setPace(null);
-  }, [settings.rate, settings.gender, settings.tone, settings.pitchPct]);
+  }, [settings.rate, settings.gender, settings.tone, settings.pitchPct, settings.engine, settings.language, settings.browserVoiceURI, settings.muted]);
   const sentencesRef = useRef(sentences);
   sentencesRef.current = sentences;
   const indexRef = useRef(index);
@@ -45,7 +45,7 @@ export function usePrompter(sentences: Sentence[], settings: PrompterSettings, s
       new SentencePlayer({
         onStatus: setStatus,
         onEnded: () => onEndedRef.current(),
-        onFallback: setFallbackReason,
+        onFallback: (reason) => { paceSamples.current = []; setPace(null); setFallbackReason(reason); },
         onError: setPlaybackError,
         onPace: (measured) => {
           const samples = paceSamples.current;
@@ -64,7 +64,7 @@ export function usePrompter(sentences: Sentence[], settings: PrompterSettings, s
     }
   }, []);
 
-  useEffect(() => { player.resetFallback(); }, [player, settings.engine, settings.gender, settings.tone]);
+  useEffect(() => { player.resetFallback(); setFallbackReason(null); }, [player, settings.engine, settings.gender, settings.tone, settings.language]);
 
   const speak = useCallback(
     (i: number) => {

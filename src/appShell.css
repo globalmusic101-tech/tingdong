@@ -72,6 +72,15 @@
   color: #fff;
 }
 
+.shell-logo {
+  width: 32px;
+  height: 32px;
+  align-self: center;
+  margin: 0 0 8px 8px;
+  border-radius: 7px;
+  object-fit: contain;
+}
+
 .usage-settings { padding: 6px 16px; color: var(--text-secondary); font-size: 13px; }
 .usage-settings summary { cursor: pointer; }
 .usage-settings p { max-width: 850px; margin: 8px 0; }

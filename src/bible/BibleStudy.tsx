@@ -50,6 +50,7 @@ function StudySession({ passage, data, meanings, activeChapter, onCursor, onStop
   const lines = useMemo(() => sentencesForLanguage(passage, data.settings.primaryLanguage, meanings), [passage, data.settings.primaryLanguage, meanings]);
   const initialIndex = Math.max(0, lines.findIndex(l => l.id === data.sentenceId));
   const initialIndexRef = useRef(initialIndex);
+  initialIndexRef.current = initialIndex;
   const [playback, setPlayback] = useState<Playback>({ phase: 'idle', index: initialIndex, count: 0, mode: null });
   const [fallback, setFallback] = useState(false);
   const controller = useRef<StudyPlayback | null>(null);
@@ -137,7 +138,8 @@ function StudySession({ passage, data, meanings, activeChapter, onCursor, onStop
     }, state => {
       if (!live) return;
       setPlayback(state);
-      cursorRef.current(lines[state.index].id);
+      const line = lines[state.index];
+      if (line) cursorRef.current(line.id);
     }, settingsRef.current.repeats, settingsRef.current.gapMs, initialIndexRef.current, onPassageComplete);
     controller.current = engine;
     onStopReady(() => engine.stop());
