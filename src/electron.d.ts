@@ -19,6 +19,8 @@ export type ElectronAPI = {
   requestAccessibility?: () => void;
   /** 번역기 탭의 엔진 설정을 팝업 창에도 넘겨준다 */
   syncEngineConfig?: (cfg: EngineConfig) => void;
+  /** 화면 언어를 메인 프로세스에 알린다 — 창 제목·트레이 메뉴가 따라온다 */
+  syncUiLang?: (lang: 'ko' | 'en') => void;
   importLocalBible?: (language: 'ko' | 'en') => Promise<{ ok: boolean; code?: string; error?: string; data?: unknown }>;
   loadLocalBibles?: () => Promise<{ ko?: { ok: boolean; data?: unknown[] }; en?: { ok: boolean; data?: unknown[] } }>;
   speakChinese?: (text: string, rate: number, language?: string) => Promise<{ ok: boolean; error?: string }>;

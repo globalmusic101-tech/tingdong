@@ -18,6 +18,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   requestAccessibility: () => ipcRenderer.send('request-accessibility'),
   // 번역기 탭의 엔진 설정을 메인 프로세스에 맡겨둔다 — 팝업 창은 localStorage를 공유하지 못한다
   syncEngineConfig: (cfg) => ipcRenderer.send('sync-engine-config', cfg),
+  // 화면 언어를 메인 프로세스에 알린다 — 창 제목·트레이 메뉴가 같은 언어를 따른다
+  syncUiLang: (lang) => ipcRenderer.send('ui-lang', lang),
   // 설정 정보 읽기/쓰기를 위한 localStorage 연동
   getStorageItem: (key) => {
     return new Promise((resolve) => {

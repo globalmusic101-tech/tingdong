@@ -17,12 +17,42 @@ const __dirname  = path.dirname(__filename);
 /**
  * 껍데기(창 제목·트레이)의 언어.
  *
- * 렌더러의 언어 컨텍스트는 여기까지 닿지 않는다. 대신 기기 로케일을 따른다 —
- * 트레이에 있는 것은 앱 이름 수준의 문구뿐이라 이 정도로 충분하고,
- * 렌더러에서 언어를 바꾸면 트레이는 다음 실행에 반영된다. (03-architecture §8)
+ * 앱 안에서 고른 화면 언어(한국어/English)를 따른다. 기기 로케일을 따르면 화면은
+ * 영어인데 트레이만 한국어인 식으로 앱이 두 쪽으로 갈라진다. (01-prd F11)
+ *
+ * 렌더러의 언어 컨텍스트는 여기까지 닿지 않으므로, 렌더러가 언어를 정할 때마다
+ * 'ui-lang'으로 알려준다. 그 값을 userData에 적어 두어, 다음 실행 때 창이 뜨기 전에
+ * 만드는 트레이도 처음부터 같은 언어로 나온다. 고른 적이 한 번도 없을 때만 기기
+ * 로케일로 짐작한다 — 렌더러의 loadUiLang()과 같은 규칙이다. (03-architecture §8)
  */
+const shellLangPath = () => path.join(app.getPath('userData'), 'shell-lang.json');
+
+function readSavedShellLang() {
+  try {
+    const { lang } = JSON.parse(fs.readFileSync(shellLangPath(), 'utf8'));
+    if (lang === 'ko' || lang === 'en') return lang;
+  } catch { /* 처음 실행이거나 파일이 깨졌다 — 기기 로케일로 짐작한다 */ }
+  return null;
+}
+
+function saveShellLang(lang) {
+  try {
+    fs.writeFileSync(shellLangPath(), JSON.stringify({ lang }));
+  } catch (err) {
+    // 저장 실패는 지금 실행의 언어 전환을 막지 않는다. 다음 실행 첫 순간만 로케일로 뜬다.
+    console.error('[shell-lang] 저장 실패:', err?.message);
+  }
+}
+
+let shellLang = null; // app ready 뒤에 정한다 (userData 경로가 필요하다)
+
+const currentShellLang = () => {
+  if (shellLang) return shellLang;
+  return (app.getLocale() || '').toLowerCase().startsWith('ko') ? 'ko' : 'en';
+};
+
 const shellStrings = () => {
-  const ko = (app.getLocale() || '').toLowerCase().startsWith('ko');
+  const ko = currentShellLang() === 'ko';
   return ko
     ? {
         appTitle: '띵동 (听懂)',
@@ -200,25 +230,43 @@ function createTray() {
   }
 
   tray = new Tray(trayIcon);
-
-  const contextMenu = Menu.buildFromTemplate([
-    {
-      label: shellStrings().openTranslator,
-      click: () => { mainWindow?.show(); mainWindow?.focus(); },
-    },
-    { type: 'separator' },
-    { label: shellStrings().popupHint, enabled: false },
-    { type: 'separator' },
-    {
-      label: shellStrings().quit,
-      click: () => { tray = null; app.quit(); },
-    },
-  ]);
-
-  tray.setToolTip(shellStrings().appTitle);
-  tray.setContextMenu(contextMenu);
+  applyShellStrings();
   tray.on('double-click', () => { mainWindow?.show(); mainWindow?.focus(); });
 }
+
+/** 지금 언어로 트레이 메뉴·툴팁·창 제목을 다시 붙인다. 언어가 바뀔 때마다 부른다. */
+function applyShellStrings() {
+  const s = shellStrings();
+
+  if (tray) {
+    const contextMenu = Menu.buildFromTemplate([
+      {
+        label: s.openTranslator,
+        click: () => { mainWindow?.show(); mainWindow?.focus(); },
+      },
+      { type: 'separator' },
+      { label: s.popupHint, enabled: false },
+      { type: 'separator' },
+      {
+        label: s.quit,
+        click: () => { tray = null; app.quit(); },
+      },
+    ]);
+    tray.setToolTip(s.appTitle);
+    tray.setContextMenu(contextMenu);
+  }
+
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setTitle(s.appTitle);
+}
+
+// 렌더러가 화면 언어를 정하거나 바꿀 때마다 알려준다
+ipcMain.on('ui-lang', (_, lang) => {
+  if (lang !== 'ko' && lang !== 'en') return;
+  if (lang === shellLang) return;
+  shellLang = lang;
+  saveShellLang(lang);
+  applyShellStrings();
+});
 
 // 번역기 탭이 마지막으로 알려준 엔진 설정. 팝업 창은 localStorage를 공유하지
 // 못하므로, 여기에 받아 두었다가 팝업을 띄울 때 같이 넘겨준다.
@@ -416,6 +464,9 @@ ipcMain.handle('bible:import-local-bible', async (_event, language) => {
 // ── 앱 초기화 ───────────────────────────────────────────────────
 app.whenReady().then(async () => {
   registerTtsBridge(ipcMain);
+
+  // 창·트레이를 만들기 전에 지난번 고른 언어를 읽어 둔다 — 처음부터 맞는 언어로 뜬다
+  shellLang = readSavedShellLang();
 
   createWindow();
   createPopupWindow();

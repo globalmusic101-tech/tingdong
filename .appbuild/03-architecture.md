@@ -338,9 +338,22 @@ you  your  they  them  their  its  but  not  all  any  can  will  would
 
 ### Electron 껍데기
 
-창 제목·트레이 메뉴는 렌더러 밖(`main.js`)이라 컨텍스트가 닿지 않는다. main 프로세스가
-`app.getLocale()`로 자기 문자열을 고른다. 렌더러에서 언어를 바꿔도 트레이 문구는
-다음 실행에 반영된다 — 트레이는 앱 이름 수준의 문구뿐이라 이 지연을 감수한다.
+창 제목·트레이 메뉴는 렌더러 밖(`main.js`)이라 컨텍스트가 닿지 않는다. 그래서 렌더러가
+알려준다 (2026-12-16 개정 — 예전에는 `app.getLocale()`만 봐서 앱 안에서 고른 언어와 갈라졌다).
+
+```
+LangProvider  useEffect([lang]) → electronAPI.syncUiLang(lang)
+  → preload  ipcRenderer.send('ui-lang', lang)
+  → main     'ko'|'en'만 받는다 → shellLang 갱신 → userData/shell-lang.json 저장
+             → applyShellStrings(): 트레이 메뉴·툴팁·창 제목을 즉시 다시 붙인다
+```
+
+- 다음 실행: app ready에서 `shell-lang.json`을 먼저 읽고 창·트레이를 만든다. 렌더러가
+  뜨기 전에도 지난번 언어로 나온다.
+- 한 번도 고른 적이 없으면(파일 없음·깨짐) 기기 로케일로 짐작한다. 렌더러 `loadUiLang()`의
+  첫 실행 규칙(ko면 한국어, 아니면 영어)과 같고, 렌더러가 뜨자마자 실제 값을 보내 덮는다.
+- 저장 실패는 지금 실행의 전환을 막지 않는다. 다음 실행 첫 순간만 로케일로 뜬다.
+- 웹 빌드에는 `electronAPI`가 없으므로 아무 일도 하지 않는다.
 
 ---
 

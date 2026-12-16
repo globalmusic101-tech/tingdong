@@ -133,13 +133,16 @@ Word 클립보드와 DOCX의 굵게·기울임·형광펜·색, 혼합 서식, �
 
 **산출**
 - `popup.html` · `src/popup/popup.ts` — 4상태 문구, `loadUiLang()` 직접 사용
-- `main.js` — `app.getLocale()`로 창 제목·트레이 문구 선택
+- `main.js` — 렌더러가 알려준 화면 언어(`ui-lang`)로 창 제목·트레이 문구 선택, `shell-lang.json`에 기억 (2026-12-16 개정, 이전: `app.getLocale()`)
+- `preload.cjs` · `src/electron.d.ts` · `src/lib/i18nContext.tsx` — `syncUiLang` 다리
 - `index.html` — 문서 제목
 
 **수용 기준**
 - [ ] 영어로 두고 ⌘⇧F 팝업을 열면 안내·버튼·결과·실패 문구가 영어다.
 - [ ] 영어 로케일 기기에서 트레이 메뉴가 영어다.
 - [ ] 한국어 로케일에서는 한국어 그대로다.
+- [ ] 한국어 로케일 기기에서 앱 언어를 English로 바꾸면, 재시작 없이 트레이 메뉴·툴팁·창 제목이 영어가 된다. 반대도 같다.
+- [ ] 앱 언어를 바꾸고 ⌘Q 후 다시 열면, 창이 뜨기 전 트레이부터 바꾼 언어다.
 
 **의존**: T1. **크기**: 소.
 
